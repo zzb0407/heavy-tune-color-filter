@@ -1,0 +1,104 @@
+// color-correction.effect — HEAVY TUNE Color Correction v1.0.0
+//
+// Real-time GPU color grading for OBS Studio. One fullscreen pass:
+// exposure, white-balance temperature, contrast, saturation, hue
+// rotation and gamma — all computed per pixel on the GPU. No CPU
+// readback, no file I/O in the render path.
+//
+// Notes carried over from the HEAVY TUNE motion-blur line:
+//   * `uniform float4x4 ViewProj;` MUST be declared here. OBS's
+//     effect parser only emits declarations for uniforms the file
+//     itself declares; without it every technique fails at runtime
+//     with `error X3004: undeclared identifier 'ViewProj'`.
+//   * The C++ side looks up every uniform below by name with
+//     gs_effect_get_param_by_name (see src/color-correction-filter.cpp
+//     cache_effect_params). tools/check-effect-params.py verifies the
+//     two sides agree on every CI run.
+//   * Alpha is passed through untouched: the grade touches RGB only.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float exposure;
+uniform float contrast;
+uniform float saturation;
+uniform float temperature;
+uniform float gamma;
+uniform float hue_shift;
+
+sampler_state textureSampler {
+	Filter = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData vert_out;
+	vert_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv = v_in.uv;
+	return vert_out;
+}
+
+// ---- ColorCorrection: full grade in one pass ----
+// Order: exposure -> temperature -> contrast -> saturation -> hue
+// -> gamma. All operations are identity at the default settings
+// (exposure 0, contrast 1, saturation 1, temperature 0, gamma 1,
+// hue_shift 0), so a freshly added filter does not change the picture.
+float4 PSColorCorrection(VertData v_in) : TARGET
+{
+	float4 c = image.Sample(textureSampler, v_in.uv);
+	float3 col = c.rgb;
+
+	// Exposure: +/- EV, a 2^exposure scale.
+	col *= pow(2.0, exposure);
+
+	// White balance (temperature): +1 is warm (red up, blue down),
+	// -1 is cool (the reverse). Green dips slightly at either
+	// extreme so the midtones do not go magenta.
+	float warm = clamp(temperature, -1.0, 1.0);
+	col.r *= 1.0 + warm * 0.20;
+	col.b *= 1.0 - warm * 0.20;
+	col.g *= 1.0 - abs(warm) * 0.05;
+
+	// Contrast around mid-gray.
+	col = (col - 0.5) * contrast + 0.5;
+
+	// Saturation around Rec.709 luma.
+	float luma = dot(col, float3(0.2126, 0.7152, 0.0722));
+	col = lerp(float3(luma, luma, luma), col, saturation);
+
+	// Hue rotation in YIQ space (standard hue-rotate): convert to
+	// YIQ, rotate the I/Q chroma plane by hue_shift, convert back.
+	float angle = hue_shift * 0.01745329252; // degrees -> radians
+	float cosA = cos(angle);
+	float sinA = sin(angle);
+	float3 yiq = float3(
+		dot(col, float3(0.299, 0.587, 0.114)),
+		dot(col, float3(0.596, -0.274, -0.322)),
+		dot(col, float3(0.211, -0.523, 0.312)));
+	float2 chroma = float2(yiq.y * cosA - yiq.z * sinA,
+			       yiq.y * sinA + yiq.z * cosA);
+	col = float3(yiq.x + 0.956 * chroma.x + 0.619 * chroma.y,
+		     yiq.x - 0.272 * chroma.x - 0.647 * chroma.y,
+		     yiq.x - 1.106 * chroma.x + 1.703 * chroma.y);
+
+	// Gamma: pow(c, 1/gamma). max() guards keep pow() defined for
+	// black / out-of-range input and for the smallest gamma setting.
+	col = pow(max(col, 0.0), 1.0 / max(gamma, 0.05));
+
+	return float4(col, c.a);
+}
+
+technique ColorCorrection
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader = PSColorCorrection(v_in);
+	}
+}
