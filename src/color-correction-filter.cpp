@@ -49,14 +49,12 @@ static void set_float(gs_eparam_t *p, float v)
 }
 
 // Look up one effect parameter, warning when it is missing.
-static gs_eparam_t *find_param(gs_effect_t *fx, const char *name,
-			       bool *any_missing)
+static gs_eparam_t *find_param(gs_effect_t *fx, const char *name, bool *any_missing)
 {
 	gs_eparam_t *p = gs_effect_get_param_by_name(fx, name);
 	if (!p) {
 		*any_missing = true;
-		blog(LOG_WARNING, LOG_TAG " effect parameter missing: %s",
-		     name);
+		blog(LOG_WARNING, LOG_TAG " effect parameter missing: %s", name);
 	}
 	return p;
 }
@@ -76,16 +74,14 @@ static void cache_effect_params(struct color_correction_filter *f)
 	f->p_gamma = find_param(fx, "gamma", &missing);
 	f->p_hue_shift = find_param(fx, "hue_shift", &missing);
 	if (missing) {
-		blog(LOG_WARNING,
-		     LOG_TAG
+		blog(LOG_WARNING, LOG_TAG
 		     " one or more effect parameters are missing (see warnings above); the filter will show the raw frame");
 	}
 }
 
 static void *filter_create(obs_data_t *settings, obs_source_t *source)
 {
-	struct color_correction_filter *f =
-		(struct color_correction_filter *)bzalloc(sizeof(*f));
+	struct color_correction_filter *f = (struct color_correction_filter *)bzalloc(sizeof(*f));
 	f->source = source;
 
 	obs_enter_graphics();
@@ -95,11 +91,9 @@ static void *filter_create(obs_data_t *settings, obs_source_t *source)
 		bfree(effect_path);
 	}
 	if (!f->effect) {
-		blog(LOG_WARNING,
-		     LOG_TAG " failed to load color-correction.effect");
+		blog(LOG_WARNING, LOG_TAG " failed to load color-correction.effect");
 	} else {
-		blog(LOG_INFO,
-		     LOG_TAG " effect loaded: color-correction.effect");
+		blog(LOG_INFO, LOG_TAG " effect loaded: color-correction.effect");
 		cache_effect_params(f);
 	}
 	obs_leave_graphics();
@@ -112,8 +106,7 @@ static void *filter_create(obs_data_t *settings, obs_source_t *source)
 
 static void filter_destroy(void *data)
 {
-	struct color_correction_filter *f =
-		(struct color_correction_filter *)data;
+	struct color_correction_filter *f = (struct color_correction_filter *)data;
 	if (!f)
 		return;
 	obs_enter_graphics();
@@ -125,22 +118,19 @@ static void filter_destroy(void *data)
 
 static void filter_update(void *data, obs_data_t *settings)
 {
-	struct color_correction_filter *f =
-		(struct color_correction_filter *)data;
+	struct color_correction_filter *f = (struct color_correction_filter *)data;
 
 	f->exposure = obs_data_get_double(settings, SETTING_EXPOSURE);
 	f->contrast = obs_data_get_double(settings, SETTING_CONTRAST);
 	f->saturation = obs_data_get_double(settings, SETTING_SATURATION);
-	f->temperature =
-		obs_data_get_double(settings, SETTING_TEMPERATURE);
+	f->temperature = obs_data_get_double(settings, SETTING_TEMPERATURE);
 	f->gamma = obs_data_get_double(settings, SETTING_GAMMA);
 	f->hue_shift = obs_data_get_double(settings, SETTING_HUE_SHIFT);
 
 	blog(LOG_INFO,
 	     LOG_TAG
 	     " update: exposure=%.2f EV contrast=%.2f saturation=%.2f temperature=%.2f gamma=%.2f hue=%+.0f deg",
-	     f->exposure, f->contrast, f->saturation, f->temperature,
-	     f->gamma, f->hue_shift);
+	     f->exposure, f->contrast, f->saturation, f->temperature, f->gamma, f->hue_shift);
 }
 
 static void filter_get_defaults(obs_data_t *settings)
@@ -161,34 +151,19 @@ static obs_properties_t *filter_get_properties(void *data)
 	obs_properties_t *props = obs_properties_create();
 	obs_properties_set_flags(props, OBS_PROPERTIES_DEFER_UPDATE);
 
-	obs_properties_add_float_slider(props, SETTING_EXPOSURE,
-					obs_module_text("Exposure"),
-					-2.0, 2.0, 0.01);
-	obs_properties_add_float_slider(props, SETTING_CONTRAST,
-					obs_module_text("Contrast"),
-					0.0, 2.0, 0.01);
-	obs_properties_add_float_slider(props, SETTING_SATURATION,
-					obs_module_text("Saturation"),
-					0.0, 2.0, 0.01);
-	obs_properties_add_float_slider(props, SETTING_TEMPERATURE,
-					obs_module_text("Temperature"),
-					-1.0, 1.0, 0.01);
-	obs_properties_add_float_slider(props, SETTING_GAMMA,
-					obs_module_text("Gamma"),
-					0.1, 3.0, 0.01);
-	obs_properties_add_float_slider(props, SETTING_HUE_SHIFT,
-					obs_module_text("HueShift"),
-					-180.0, 180.0, 1.0);
-	obs_properties_add_text(props, "color_note",
-				obs_module_text("ColorNote"),
-				OBS_TEXT_INFO);
+	obs_properties_add_float_slider(props, SETTING_EXPOSURE, obs_module_text("Exposure"), -2.0, 2.0, 0.01);
+	obs_properties_add_float_slider(props, SETTING_CONTRAST, obs_module_text("Contrast"), 0.0, 2.0, 0.01);
+	obs_properties_add_float_slider(props, SETTING_SATURATION, obs_module_text("Saturation"), 0.0, 2.0, 0.01);
+	obs_properties_add_float_slider(props, SETTING_TEMPERATURE, obs_module_text("Temperature"), -1.0, 1.0, 0.01);
+	obs_properties_add_float_slider(props, SETTING_GAMMA, obs_module_text("Gamma"), 0.1, 3.0, 0.01);
+	obs_properties_add_float_slider(props, SETTING_HUE_SHIFT, obs_module_text("HueShift"), -180.0, 180.0, 1.0);
+	obs_properties_add_text(props, "color_note", obs_module_text("ColorNote"), OBS_TEXT_INFO);
 	return props;
 }
 
 static void filter_video_render(void *data, gs_effect_t *effect)
 {
-	struct color_correction_filter *f =
-		(struct color_correction_filter *)data;
+	struct color_correction_filter *f = (struct color_correction_filter *)data;
 	obs_source_t *target = obs_filter_get_target(f->source);
 	if (!target)
 		return;
@@ -204,28 +179,21 @@ static void filter_video_render(void *data, gs_effect_t *effect)
 	// (A growing frame counter plus a non-black recording is the
 	// runtime proof the filter runs; the log line alone is not.)
 	if (f->frame_counter <= 5 || f->frame_counter % 600 == 0) {
-		blog(LOG_INFO,
-		     LOG_TAG
-		     " frame %llu %ux%u exposure=%.2f contrast=%.2f saturation=%.2f",
-		     (unsigned long long)f->frame_counter, width, height,
-		     f->exposure, f->contrast, f->saturation);
+		blog(LOG_INFO, LOG_TAG " frame %llu %ux%u exposure=%.2f contrast=%.2f saturation=%.2f",
+		     (unsigned long long)f->frame_counter, width, height, f->exposure, f->contrast, f->saturation);
 	}
 
-	if (!obs_source_process_filter_begin(f->source, GS_RGBA,
-					     OBS_ALLOW_DIRECT_RENDERING))
+	if (!obs_source_process_filter_begin(f->source, GS_RGBA, OBS_ALLOW_DIRECT_RENDERING))
 		return;
 
 	if (!f->effect) {
 		// Null-effect passthrough: draw the raw frame with the
 		// default effect so the screen never goes black.
 		if (!f->effect_unavailable_logged) {
-			blog(LOG_WARNING,
-			     LOG_TAG
-			     " effect unavailable — showing raw frame");
+			blog(LOG_WARNING, LOG_TAG " effect unavailable — showing raw frame");
 			f->effect_unavailable_logged = true;
 		}
-		obs_source_process_filter_end(f->source, effect, width,
-					      height);
+		obs_source_process_filter_end(f->source, effect, width, height);
 		return;
 	}
 
